@@ -1,0 +1,292 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "User workspace profile and global accounting application settings",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Authenticated user ID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mainCompanyName": {
+          "type": "string",
+          "description": "Main company name displayed in header and statements",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "mainCompanyTaxNo": {
+          "type": "string",
+          "description": "Optional main company tax identification number",
+          "maxLength": 50
+        },
+        "fiscalYear": {
+          "type": "integer",
+          "description": "Active fiscal year filter (0 for all years)"
+        },
+        "currency": {
+          "type": "string",
+          "description": "Display currency symbol",
+          "minLength": 1,
+          "maxLength": 10
+        },
+        "companyDetailTheme": {
+          "type": "string",
+          "description": "Company detail view theme",
+          "enum": ["fresh", "dark"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp"
+        }
+      },
+      "required": ["uid", "mainCompanyName", "fiscalYear", "currency", "companyDetailTheme", "createdAt", "updatedAt"]
+    },
+    "CompanyAccount": {
+      "title": "CompanyAccount",
+      "description": "Supplier or customer company account stored in a user workspace",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique company document ID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Owner user UID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Company name",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "gridRow": {
+          "type": "integer",
+          "description": "1-indexed grid row position"
+        },
+        "gridCol": {
+          "type": "integer",
+          "description": "1 to 11 grid column position"
+        },
+        "phone": {
+          "type": "string",
+          "description": "Company phone number",
+          "maxLength": 50
+        },
+        "taxNumber": {
+          "type": "string",
+          "description": "Company tax number",
+          "maxLength": 50
+        },
+        "taxOffice": {
+          "type": "string",
+          "description": "Company tax office",
+          "maxLength": 100
+        },
+        "address": {
+          "type": "string",
+          "description": "Company address",
+          "maxLength": 500
+        },
+        "notes": {
+          "type": "string",
+          "description": "Account notes",
+          "maxLength": 2000
+        },
+        "customColumns": {
+          "type": "array",
+          "description": "Bounded list of per-company custom column definitions"
+        },
+        "invoiceColumnOrder": {
+          "type": "array",
+          "description": "Ordered list of invoice table column IDs"
+        },
+        "paymentColumnOrder": {
+          "type": "array",
+          "description": "Ordered list of payment table column IDs"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp"
+        }
+      },
+      "required": ["id", "ownerId", "name", "gridRow", "gridCol", "createdAt", "updatedAt"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Incoming invoice / debit ledger entry for a company",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique invoice document ID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Owner user UID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "companyId": {
+          "type": "string",
+          "description": "Parent CompanyAccount ID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "description": "Invoice date in YYYY-MM-DD format",
+          "minLength": 8,
+          "maxLength": 20
+        },
+        "invoiceNo": {
+          "type": "string",
+          "description": "Invoice reference number",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "amount": {
+          "type": "number",
+          "description": "Invoice amount (positive, zero, or negative)"
+        },
+        "description": {
+          "type": "string",
+          "description": "Invoice description",
+          "maxLength": 1000
+        },
+        "customFields": {
+          "type": "object",
+          "description": "Custom column field values map"
+        },
+        "isReconciled": {
+          "type": "boolean",
+          "description": "Reconciliation check mark status"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp"
+        }
+      },
+      "required": ["id", "ownerId", "companyId", "date", "invoiceNo", "amount", "description", "createdAt", "updatedAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Outgoing payment / credit ledger entry for a company",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique payment document ID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Owner user UID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "companyId": {
+          "type": "string",
+          "description": "Parent CompanyAccount ID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "description": "Payment date in YYYY-MM-DD format",
+          "minLength": 8,
+          "maxLength": 20
+        },
+        "amount": {
+          "type": "number",
+          "description": "Payment amount (positive, zero, or negative)"
+        },
+        "description": {
+          "type": "string",
+          "description": "Payment description",
+          "maxLength": 1000
+        },
+        "paymentMethod": {
+          "type": "string",
+          "description": "Payment method",
+          "enum": ["Banka Havalesi/EFT", "Nakit", "Çek", "Senet", "Kredi Kartı", "Diğer"],
+          "maxLength": 50
+        },
+        "customFields": {
+          "type": "object",
+          "description": "Custom column field values map"
+        },
+        "isReconciled": {
+          "type": "boolean",
+          "description": "Reconciliation check mark status"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp"
+        }
+      },
+      "required": ["id", "ownerId", "companyId", "date", "amount", "description", "paymentMethod", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "User workspace settings and global preferences"
+    },
+    "/users/{userId}/companies/{companyId}": {
+      "schema": { "$ref": "#/entities/CompanyAccount" },
+      "description": "Company accounts owned by the authenticated user"
+    },
+    "/users/{userId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "Incoming invoices linked to a company owned by the authenticated user"
+    },
+    "/users/{userId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Payments linked to a company owned by the authenticated user"
+    }
+  }
+}

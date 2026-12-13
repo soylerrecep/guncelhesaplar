@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { Cloud, X } from 'lucide-react';
 import {
   CompanyAccount,
   Invoice,
@@ -17,7 +18,28 @@ import {
   saveDatabaseState,
   createAutoSnapshot
 } from './services/storageService';
-import { generateInitialDataset, getDemoDataset } from './data/initialData';
+import {
+  ensureCloudWorkspace,
+  saveCloudSettings,
+  checkCloudHasData,
+  getCloudWorkspaceCounts,
+  subscribeCloudWorkspace,
+  createCloudCompany,
+  updateCloudCompanyProfile,
+  updateCloudCompanyColumns,
+  deleteCloudCompanyWithRelations,
+  addCloudInvoice,
+  addCloudInvoicesBatch,
+  updateCloudInvoice,
+  deleteCloudInvoice,
+  addCloudPayment,
+  addCloudPaymentsBatch,
+  updateCloudPayment,
+  deleteCloudPayment,
+  replaceCloudWorkspace,
+  mergeLocalIntoCloud
+} from './services/cloudSyncService';
+import { useFirebase } from './contexts/FirebaseContext';
 import { HeaderBar } from './components/HeaderBar';
 import { TotalDebtDisplay } from './components/TotalDebtDisplay';
 import { CompanyGrid } from './components/CompanyGrid';
@@ -27,9 +49,21 @@ import { BackupModal } from './components/BackupModal';
 import { CompanyModal } from './components/CompanyModal';
 import { SettingsModal } from './components/SettingsModal';
 import { ConfirmModal } from './components/ConfirmModal';
+import { CloudSyncModal, SyncConflictInfo } from './components/CloudSyncModal';
+
+const SYNCED_UID_KEY = 'cari_cloud_synced_uid';
 
 export default function App() {
+  const { user, authReady, syncStatus, setSyncStatus } = useFirebase();
   const [dbState, setDbState] = useState<DatabaseState>(() => loadDatabaseState());
+  const dbStateRef = useRef<DatabaseState>(dbState);
+  useEffect(() => {
+    dbStateRef.current = dbState;
+  }, [dbState]);
+
+  const unsubCloudRef = useRef<(() => void) | null>(null);
+  const prevUserUidRef = useRef<string | null>(null);
+
   const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
@@ -38,6 +72,12 @@ export default function App() {
   // Modals
   const [isBackupModalOpen, setIsBackupModalOpen] = useState(false);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
+  const [isCloudSyncModalOpen, setIsCloudSyncModalOpen] = useState(false);
+  const [syncConflict, setSyncConflict] = useState<SyncConflictInfo | null>(null);
+  const [syncErrorMessage, setSyncErrorMessage] = useState<string | null>(null);
+  const [hideSyncBanner, setHideSyncBanner] = useState(
+    () => sessionStorage.getItem('cari_hide_sync_banner') === '1'
+  );
   const [companyModalData, setCompanyModalData] = useState<{
     isOpen: boolean;
     company?: CompanyAccount;
@@ -63,12 +103,245 @@ export default function App() {
     action: () => {}
   });
 
+  // Attach real-time Firestore listeners for cross-device sync
+  const attachCloudListener = useCallback(
+    (uid: string) => {
+      if (unsubCloudRef.current) {
+        unsubCloudRef.current();
+        unsubCloudRef.current = null;
+      }
+
+      setSyncErrorMessage(null);
+      unsubCloudRef.current = subscribeCloudWorkspace(uid, {
+        onSettings: (settings) => {
+          setDbState((prev) => {
+            const next: DatabaseState = { ...prev, settings };
+            saveDatabaseState(next);
+            return next;
+          });
+          setSyncStatus('synced');
+        },
+        onCompanies: (companies) => {
+          setDbState((prev) => {
+            const next: DatabaseState = { ...prev, accounts: companies };
+            saveDatabaseState(next);
+            return next;
+          });
+          setSyncStatus('synced');
+        },
+        onInvoices: (invoices) => {
+          setDbState((prev) => {
+            const next: DatabaseState = { ...prev, invoices };
+            saveDatabaseState(next);
+            return next;
+          });
+          setSyncStatus('synced');
+        },
+        onPayments: (payments) => {
+          setDbState((prev) => {
+            const next: DatabaseState = { ...prev, payments };
+            saveDatabaseState(next);
+            return next;
+          });
+          setSyncStatus('synced');
+        },
+        onError: (err) => {
+          setSyncStatus('error');
+          setSyncErrorMessage(err.message);
+        }
+      });
+    },
+    [setSyncStatus]
+  );
+
+  // Auth lifecycle & initial cloud sync / migration
+  useEffect(() => {
+    if (!authReady) return;
+
+    if (!user) {
+      if (prevUserUidRef.current) {
+        localStorage.removeItem(SYNCED_UID_KEY);
+      }
+      prevUserUidRef.current = null;
+      if (unsubCloudRef.current) {
+        unsubCloudRef.current();
+        unsubCloudRef.current = null;
+      }
+      setSyncConflict(null);
+      setSyncErrorMessage(null);
+      return;
+    }
+
+    prevUserUidRef.current = user.uid;
+
+    if (!user.emailVerified) {
+      setSyncStatus('error');
+      setSyncErrorMessage('Google hesabınızın e-posta adresi doğrulanmamış.');
+      return;
+    }
+
+    let cancelled = false;
+
+    const initCloudSync = async () => {
+      setSyncStatus('connecting');
+      setSyncErrorMessage(null);
+      try {
+        const currentLocal = dbStateRef.current;
+        await ensureCloudWorkspace(user.uid, currentLocal.settings);
+        if (cancelled) return;
+
+        const previouslySyncedUid = localStorage.getItem(SYNCED_UID_KEY);
+        const localHasData =
+          currentLocal.accounts.length > 0 ||
+          currentLocal.invoices.length > 0 ||
+          currentLocal.payments.length > 0;
+
+        if (previouslySyncedUid === user.uid) {
+          attachCloudListener(user.uid);
+          return;
+        }
+
+        const cloudHasData = await checkCloudHasData(user.uid);
+        if (cancelled) return;
+
+        if (!cloudHasData && localHasData) {
+          // First-time sign-in on Windows PC with existing records -> auto-upload to cloud
+          setSyncStatus('syncing');
+          await replaceCloudWorkspace(user.uid, {
+            accounts: currentLocal.accounts,
+            invoices: currentLocal.invoices,
+            payments: currentLocal.payments,
+            settings: currentLocal.settings
+          });
+          if (cancelled) return;
+          localStorage.setItem(SYNCED_UID_KEY, user.uid);
+          attachCloudListener(user.uid);
+        } else if (cloudHasData && !localHasData) {
+          // Fresh device (e.g. mobile PWA) -> hydrate straight from cloud
+          localStorage.setItem(SYNCED_UID_KEY, user.uid);
+          attachCloudListener(user.uid);
+        } else if (cloudHasData && localHasData) {
+          // Both devices have records -> ask user how to resolve safely
+          const cloudCounts = await getCloudWorkspaceCounts(user.uid);
+          if (cancelled) return;
+          setSyncConflict({
+            localCounts: {
+              companies: currentLocal.accounts.length,
+              invoices: currentLocal.invoices.length,
+              payments: currentLocal.payments.length
+            },
+            cloudCounts
+          });
+          setIsCloudSyncModalOpen(true);
+          setSyncStatus('disconnected');
+        } else {
+          localStorage.setItem(SYNCED_UID_KEY, user.uid);
+          attachCloudListener(user.uid);
+        }
+      } catch (err: any) {
+        if (!cancelled) {
+          setSyncStatus('error');
+          setSyncErrorMessage(err?.message || 'Bulut bağlantısı başlatılamadı.');
+        }
+      }
+    };
+
+    initCloudSync();
+
+    return () => {
+      cancelled = true;
+      if (unsubCloudRef.current) {
+        unsubCloudRef.current();
+        unsubCloudRef.current = null;
+      }
+    };
+  }, [authReady, user, attachCloudListener, setSyncStatus]);
+
+  // Helper to push mutations to Firestore whenever signed in & conflict-free
+  const runCloudSync = useCallback(
+    async (task: (uid: string) => Promise<void>) => {
+      if (!user || !user.emailVerified || syncConflict) return;
+      setSyncStatus('syncing');
+      setSyncErrorMessage(null);
+      try {
+        await task(user.uid);
+        setSyncStatus('synced');
+      } catch (err: any) {
+        console.error('Cloud sync write error:', err);
+        setSyncStatus('error');
+        setSyncErrorMessage(err?.message || 'Veri buluta kaydedilirken hata oluştu.');
+      }
+    },
+    [user, syncConflict, setSyncStatus]
+  );
+
+  // Conflict resolution & manual upload handlers
+  const handleResolveConflict = async (choice: 'use_cloud' | 'merge' | 'upload_local') => {
+    if (!user || !user.emailVerified) return;
+    const currentLocal = dbStateRef.current;
+    setSyncStatus('syncing');
+    setSyncErrorMessage(null);
+    try {
+      if (choice === 'use_cloud') {
+        createAutoSnapshot(currentLocal, 'Buluttan İndirme Öncesi Yerel Yedek');
+        setSyncConflict(null);
+        localStorage.setItem(SYNCED_UID_KEY, user.uid);
+        attachCloudListener(user.uid);
+      } else if (choice === 'merge') {
+        createAutoSnapshot(currentLocal, 'Birleştirme Öncesi Yerel Yedek');
+        await mergeLocalIntoCloud(user.uid, {
+          accounts: currentLocal.accounts,
+          invoices: currentLocal.invoices,
+          payments: currentLocal.payments
+        });
+        setSyncConflict(null);
+        localStorage.setItem(SYNCED_UID_KEY, user.uid);
+        attachCloudListener(user.uid);
+      } else {
+        await replaceCloudWorkspace(user.uid, {
+          accounts: currentLocal.accounts,
+          invoices: currentLocal.invoices,
+          payments: currentLocal.payments,
+          settings: currentLocal.settings
+        });
+        setSyncConflict(null);
+        localStorage.setItem(SYNCED_UID_KEY, user.uid);
+        attachCloudListener(user.uid);
+      }
+    } catch (err: any) {
+      setSyncStatus('error');
+      setSyncErrorMessage(err?.message || 'Senkronizasyon işlemi başarısız oldu.');
+    }
+  };
+
+  const handleForceUploadLocal = async () => {
+    if (!user || !user.emailVerified) return;
+    const currentLocal = dbStateRef.current;
+    setSyncStatus('syncing');
+    setSyncErrorMessage(null);
+    try {
+      await replaceCloudWorkspace(user.uid, {
+        accounts: currentLocal.accounts,
+        invoices: currentLocal.invoices,
+        payments: currentLocal.payments,
+        settings: currentLocal.settings
+      });
+      localStorage.setItem(SYNCED_UID_KEY, user.uid);
+      setSyncStatus('synced');
+    } catch (err: any) {
+      setSyncStatus('error');
+      setSyncErrorMessage(err?.message || 'Yerel veriler buluta aktarılamadı.');
+    }
+  };
+
   // Global hotkeys (Escape key)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (confirmModalState.isOpen) {
           setConfirmModalState((prev) => ({ ...prev, isOpen: false }));
+        } else if (isCloudSyncModalOpen) {
+          setIsCloudSyncModalOpen(false);
         } else if (isSettingsModalOpen) {
           setIsSettingsModalOpen(false);
         } else if (isBackupModalOpen) {
@@ -82,7 +355,14 @@ export default function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [confirmModalState.isOpen, isSettingsModalOpen, isBackupModalOpen, companyModalData.isOpen, selectedCompanyId]);
+  }, [
+    confirmModalState.isOpen,
+    isCloudSyncModalOpen,
+    isSettingsModalOpen,
+    isBackupModalOpen,
+    companyModalData.isOpen,
+    selectedCompanyId
+  ]);
 
   // Max row currently in use
   const maxRowInUse = useMemo(() => {
@@ -194,6 +474,7 @@ export default function App() {
       saveDatabaseState(newState, `Yeni Fatura Eklendi (${newInvoice.invoiceNo})`);
       return newState;
     });
+    void runCloudSync((uid) => addCloudInvoice(uid, newInvoice));
   };
 
   // Batch Invoice Addition (for Excel bulk import)
@@ -214,6 +495,7 @@ export default function App() {
       saveDatabaseState(newState, `${newInvoices.length} Adet Fatura Topluca Eklendi`);
       return newState;
     });
+    void runCloudSync((uid) => addCloudInvoicesBatch(uid, newInvoices));
   };
 
   const handleDeleteInvoice = (invoiceId: string) => {
@@ -227,6 +509,7 @@ export default function App() {
       saveDatabaseState(newState, `Fatura Silindi (${invToDelete?.invoiceNo || invoiceId})`);
       return newState;
     });
+    void runCloudSync((uid) => deleteCloudInvoice(uid, invoiceId));
   };
 
   const handleUpdateInvoice = (updatedInvoice: Invoice) => {
@@ -241,6 +524,7 @@ export default function App() {
       saveDatabaseState(newState, `Fatura Güncellendi (${updatedInvoice.invoiceNo})`);
       return newState;
     });
+    void runCloudSync((uid) => updateCloudInvoice(uid, updatedInvoice));
   };
 
   // Payment Handlers
@@ -259,6 +543,7 @@ export default function App() {
       saveDatabaseState(newState, `Yeni Ödeme Kaydedildi (${newPayment.amount} ${prevState.settings?.currency || '₺'})`);
       return newState;
     });
+    void runCloudSync((uid) => addCloudPayment(uid, newPayment));
   };
 
   // Batch Payment Addition (for Excel bulk import)
@@ -279,6 +564,7 @@ export default function App() {
       saveDatabaseState(newState, `${newPayments.length} Adet Ödeme Topluca Eklendi`);
       return newState;
     });
+    void runCloudSync((uid) => addCloudPaymentsBatch(uid, newPayments));
   };
 
   const handleDeletePayment = (paymentId: string) => {
@@ -291,6 +577,7 @@ export default function App() {
       saveDatabaseState(newState, 'Ödeme Kaydı Silindi');
       return newState;
     });
+    void runCloudSync((uid) => deleteCloudPayment(uid, paymentId));
   };
 
   const handleUpdatePayment = (updatedPayment: Payment) => {
@@ -305,6 +592,7 @@ export default function App() {
       saveDatabaseState(newState, `Ödeme Kaydı Güncellendi (${updatedPayment.amount})`);
       return newState;
     });
+    void runCloudSync((uid) => updateCloudPayment(uid, updatedPayment));
   };
 
   // Company Handlers
@@ -319,19 +607,23 @@ export default function App() {
   }) => {
     const now = new Date().toISOString();
     let updatedAccounts: CompanyAccount[];
+    let createdCompany: CompanyAccount | null = null;
+    let editedCompany: CompanyAccount | null = null;
 
     if (companyData.id) {
-      updatedAccounts = dbState.accounts.map((a) =>
-        a.id === companyData.id
-          ? {
-              ...a,
-              ...companyData,
-              updatedAt: now
-            }
-          : a
-      );
+      updatedAccounts = dbState.accounts.map((a) => {
+        if (a.id === companyData.id) {
+          editedCompany = {
+            ...a,
+            ...companyData,
+            updatedAt: now
+          };
+          return editedCompany;
+        }
+        return a;
+      });
     } else {
-      const newAccount: CompanyAccount = {
+      createdCompany = {
         id: `comp-${Date.now()}`,
         name: companyData.name,
         gridRow: companyData.gridRow,
@@ -342,7 +634,7 @@ export default function App() {
         createdAt: now,
         updatedAt: now
       };
-      updatedAccounts = [...dbState.accounts, newAccount];
+      updatedAccounts = [...dbState.accounts, createdCompany];
     }
 
     const newState: DatabaseState = {
@@ -351,9 +643,18 @@ export default function App() {
     };
     setDbState(newState);
     saveDatabaseState(newState, `Şirket Kaydedildi (${companyData.name})`);
+
+    if (createdCompany) {
+      const compToCreate = createdCompany;
+      void runCloudSync((uid) => createCloudCompany(uid, compToCreate));
+    } else if (editedCompany) {
+      const compToUpdate = editedCompany;
+      void runCloudSync((uid) => updateCloudCompanyProfile(uid, compToUpdate));
+    }
   };
 
   const handleUpdateCompany = (updatedCompany: CompanyAccount) => {
+    const existing = dbStateRef.current.accounts.find((a) => a.id === updatedCompany.id);
     const updatedAccounts = dbState.accounts.map((a) =>
       a.id === updatedCompany.id ? updatedCompany : a
     );
@@ -363,10 +664,43 @@ export default function App() {
     };
     setDbState(newState);
     saveDatabaseState(newState, `Şirket Güncellendi (${updatedCompany.name})`);
+
+    const columnsChanged =
+      !existing ||
+      updatedCompany.customColumns !== existing.customColumns ||
+      updatedCompany.invoiceColumnOrder !== existing.invoiceColumnOrder ||
+      updatedCompany.paymentColumnOrder !== existing.paymentColumnOrder;
+
+    const profileChanged =
+      !existing ||
+      updatedCompany.name !== existing.name ||
+      updatedCompany.gridRow !== existing.gridRow ||
+      updatedCompany.gridCol !== existing.gridCol ||
+      updatedCompany.phone !== existing.phone ||
+      updatedCompany.taxNumber !== existing.taxNumber ||
+      updatedCompany.taxOffice !== existing.taxOffice ||
+      updatedCompany.address !== existing.address ||
+      updatedCompany.notes !== existing.notes;
+
+    void runCloudSync(async (uid) => {
+      if (columnsChanged) {
+        await updateCloudCompanyColumns(uid, updatedCompany);
+      }
+      if (profileChanged) {
+        await updateCloudCompanyProfile(uid, updatedCompany);
+      }
+    });
   };
 
   const handleDeleteCompany = (companyId: string) => {
     const comp = dbState.accounts.find((a) => a.id === companyId);
+    const invoiceIds = dbState.invoices
+      .filter((i) => i.companyId === companyId)
+      .map((i) => i.id);
+    const paymentIds = dbState.payments
+      .filter((p) => p.companyId === companyId)
+      .map((p) => p.id);
+
     const updatedAccounts = dbState.accounts.filter((a) => a.id !== companyId);
     const updatedInvoices = dbState.invoices.filter((i) => i.companyId !== companyId);
     const updatedPayments = dbState.payments.filter((p) => p.companyId !== companyId);
@@ -382,6 +716,10 @@ export default function App() {
       setSelectedCompanyId(null);
     }
     saveDatabaseState(newState, `Şirket Silindi (${comp?.name || companyId})`);
+
+    void runCloudSync((uid) =>
+      deleteCloudCompanyWithRelations(uid, companyId, invoiceIds, paymentIds)
+    );
   };
 
   // Settings Handlers
@@ -392,8 +730,8 @@ export default function App() {
     };
     setDbState(newState);
     saveDatabaseState(newState, 'Ayarlar Güncellendi');
+    void runCloudSync((uid) => saveCloudSettings(uid, newSettings));
   };
-
 
   // Reset all data completely (0 companies, 0 balance) - Protected with password 363696
   const handleResetAllData = () => {
@@ -406,13 +744,14 @@ export default function App() {
       confirmLabel: 'Şifreyi Doğrula ve Sıfırla',
       isDanger: true,
       action: () => {
-        createAutoSnapshot(dbState, 'Sıfırlama Öncesi Güvenlik Yedeği');
+        const current = dbStateRef.current;
+        createAutoSnapshot(current, 'Sıfırlama Öncesi Güvenlik Yedeği');
         const emptyState: DatabaseState = {
           accounts: [],
           invoices: [],
           payments: [],
-          settings: dbState.settings,
-          snapshots: dbState.snapshots,
+          settings: current.settings,
+          snapshots: current.snapshots,
           lastBackupDate: new Date().toISOString()
         };
         setDbState(emptyState);
@@ -420,32 +759,14 @@ export default function App() {
         setSelectedCompanyId(null);
         setConfirmModalState((prev) => ({ ...prev, isOpen: false }));
         setIsSettingsModalOpen(false);
-      }
-    });
-  };
-
-  // Optional Demo Data Loader
-  const handleLoadDemoData = () => {
-    setConfirmModalState({
-      isOpen: true,
-      title: 'Örnek Verileri Yükle',
-      message: 'Görseldeki 33 adet örnek şirket ve fatura/ödeme kayıtları yüklenecektir. Mevcut verileriniz öncesinde otomatik yedeklenecektir. Devam edilsin mi?',
-      action: () => {
-        createAutoSnapshot(dbState, 'Demo Yükleme Öncesi Yedek');
-        const demo = getDemoDataset();
-        const demoState: DatabaseState = {
-          accounts: demo.accounts,
-          invoices: demo.invoices,
-          payments: demo.payments,
-          settings: dbState.settings,
-          snapshots: dbState.snapshots,
-          lastBackupDate: new Date().toISOString()
-        };
-        setDbState(demoState);
-        saveDatabaseState(demoState, 'Örnek Veriler Yüklendi');
-        setSelectedCompanyId(null);
-        setConfirmModalState((prev) => ({ ...prev, isOpen: false }));
-        setIsSettingsModalOpen(false);
+        void runCloudSync((uid) =>
+          replaceCloudWorkspace(uid, {
+            accounts: [],
+            invoices: [],
+            payments: [],
+            settings: current.settings
+          })
+        );
       }
     });
   };
@@ -458,12 +779,13 @@ export default function App() {
     // Safety Snapshot before applying restore
     createAutoSnapshot(dbState, 'Geri Yükleme Öncesi Güvenlik Yedeği');
 
+    const nextSettings = restored.settings || dbState.settings;
     const newState: DatabaseState = {
       ...dbState,
       accounts: restored.accounts,
       invoices: restored.invoices,
       payments: restored.payments,
-      settings: restored.settings || dbState.settings,
+      settings: nextSettings,
       lastBackupDate: new Date().toISOString()
     };
     setDbState(newState);
@@ -471,10 +793,18 @@ export default function App() {
     if (selectedCompanyId) {
       setSelectedCompanyId(null);
     }
+    void runCloudSync((uid) =>
+      replaceCloudWorkspace(uid, {
+        accounts: restored.accounts,
+        invoices: restored.invoices,
+        payments: restored.payments,
+        settings: nextSettings
+      })
+    );
   };
 
   return (
-    <div className="min-h-screen bg-[#242b35] text-slate-100 flex flex-col font-sans select-text">
+    <div className="min-h-screen bg-[#242b35] text-slate-100 flex flex-col font-sans select-text overflow-x-hidden">
       {/* If a company is selected, show detail view */}
       {selectedCompany ? (
         <CompanyDetail
@@ -510,13 +840,51 @@ export default function App() {
                 suggestedCol: (summaries.length % 11) + 1
               })
             }
+            onOpenCloudSyncModal={() => setIsCloudSyncModalOpen(true)}
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
             viewMode={viewMode}
             onToggleViewMode={setViewMode}
           />
 
-          <main className="flex-1 flex flex-col">
+          {/* Compact Cloud Sync Invitation Banner (when signed out) */}
+          {authReady && !user && !hideSyncBanner && (
+            <div className="bg-sky-950/60 border-b border-sky-800/70 px-3 sm:px-4 py-2 text-xs text-sky-100">
+              <div className="max-w-[1700px] mx-auto flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Cloud className="w-4 h-4 text-sky-400 shrink-0" />
+                  <span className="hidden sm:inline">
+                    Windows bilgisayarınız ve cep telefonunuz arasında verileri anlık senkronize etmek için Google hesabınızla bağlanın.
+                  </span>
+                  <span className="sm:hidden truncate text-[11px]">
+                    PC ↔ Telefon senkronizasyonu için bağlanın.
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setIsCloudSyncModalOpen(true)}
+                    className="px-2.5 sm:px-3 py-1 bg-sky-600 hover:bg-sky-500 text-white font-semibold rounded-lg text-[11px] sm:text-xs cursor-pointer transition-colors whitespace-nowrap"
+                  >
+                    Bağlan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHideSyncBanner(true);
+                      sessionStorage.setItem('cari_hide_sync_banner', '1');
+                    }}
+                    className="p-1 text-sky-300 hover:text-white rounded cursor-pointer"
+                    title="Gizle"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <main className="flex-1 flex flex-col pb-16 md:pb-0">
             {/* Top Center Total Debt Display */}
             <TotalDebtDisplay
               totalPositiveDebt={totalPositiveDebt}
@@ -552,8 +920,8 @@ export default function App() {
             )}
           </main>
 
-          {/* Clean Footer Bar */}
-          <footer className="bg-[#181d24] border-t border-slate-700/80 px-6 py-2.5 text-center text-[11px] text-slate-400 flex flex-wrap items-center justify-between gap-2">
+          {/* Clean Footer Bar (Desktop; Mobile uses bottom thumb nav bar) */}
+          <footer className="hidden md:flex bg-[#181d24] border-t border-slate-700/80 px-6 py-2.5 text-center text-[11px] text-slate-400 flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-3">
               <span className="font-semibold text-slate-300">
                 {dbState.settings.mainCompanyName}
@@ -569,7 +937,33 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-3">
-              <span className="text-emerald-400">● SQLite & IndexedDB Aktif</span>
+              {user && user.emailVerified ? (
+                <button
+                  type="button"
+                  onClick={() => setIsCloudSyncModalOpen(true)}
+                  className={`cursor-pointer hover:underline ${
+                    syncStatus === 'error'
+                      ? 'text-rose-400'
+                      : syncStatus === 'syncing' || syncStatus === 'connecting'
+                      ? 'text-sky-400'
+                      : 'text-emerald-400'
+                  }`}
+                >
+                  {syncStatus === 'error'
+                    ? '● Bulut Senkron Hatası'
+                    : syncStatus === 'syncing' || syncStatus === 'connecting'
+                    ? '● Bulut Eşitleniyor...'
+                    : '● Bulut Senkronize (PC ↔ Telefon)'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setIsCloudSyncModalOpen(true)}
+                  className="text-amber-300 hover:underline cursor-pointer"
+                >
+                  ● Yerel Mod (Buluta Bağlan)
+                </button>
+              )}
               <span>·</span>
               <button
                 onClick={() => setIsSettingsModalOpen(true)}
@@ -588,6 +982,21 @@ export default function App() {
           </footer>
         </>
       )}
+
+      {/* Cloud Sync Modal (PC <-> Phone) */}
+      <CloudSyncModal
+        isOpen={isCloudSyncModalOpen}
+        onClose={() => setIsCloudSyncModalOpen(false)}
+        localCounts={{
+          companies: dbState.accounts.length,
+          invoices: dbState.invoices.length,
+          payments: dbState.payments.length
+        }}
+        syncConflict={syncConflict}
+        onResolveConflict={handleResolveConflict}
+        onForceUploadLocal={handleForceUploadLocal}
+        syncErrorMessage={syncErrorMessage}
+      />
 
       {/* Settings Modal (Yıl Seçimi, Ana Şirket vb.) */}
       <SettingsModal

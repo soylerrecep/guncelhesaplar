@@ -1,0 +1,252 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // GLOBAL PRIMITIVES & HELPERS
+    // =========================================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // =========================================================================
+    // VALIDATION BLUEPRINTS
+    // =========================================================================
+    function isValidWorkspace(data, userId) {
+      return data.keys().hasAll(['uid', 'mainCompanyName', 'fiscalYear', 'currency', 'companyDetailTheme', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'mainCompanyName', 'mainCompanyTaxNo', 'fiscalYear', 'currency', 'companyDetailTheme', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == userId &&
+        data.mainCompanyName is string && data.mainCompanyName.size() >= 1 && data.mainCompanyName.size() <= 200 &&
+        (!('mainCompanyTaxNo' in data) || (data.mainCompanyTaxNo is string && data.mainCompanyTaxNo.size() <= 50)) &&
+        data.fiscalYear is int && data.fiscalYear >= 0 && data.fiscalYear <= 2100 &&
+        data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 10 &&
+        data.companyDetailTheme is string && data.companyDetailTheme.size() <= 20 &&
+        data.companyDetailTheme in ['fresh', 'dark'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCompany(data, userId, companyId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'gridRow', 'gridCol', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'name', 'gridRow', 'gridCol', 'phone', 'taxNumber', 'taxOffice', 'address', 'notes', 'customColumns', 'invoiceColumnOrder', 'paymentColumnOrder', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.id == companyId &&
+        isValidId(data.ownerId) &&
+        data.ownerId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+        data.gridRow is int && data.gridRow >= 1 && data.gridRow <= 5000 &&
+        data.gridCol is int && data.gridCol >= 1 && data.gridCol <= 11 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 50)) &&
+        (!('taxNumber' in data) || (data.taxNumber is string && data.taxNumber.size() <= 50)) &&
+        (!('taxOffice' in data) || (data.taxOffice is string && data.taxOffice.size() <= 100)) &&
+        (!('address' in data) || (data.address is string && data.address.size() <= 500)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000)) &&
+        (!('customColumns' in data) || (data.customColumns is list && data.customColumns.size() <= 30 && (data.customColumns.size() == 0 || data.customColumns[0] is map))) &&
+        (!('invoiceColumnOrder' in data) || (data.invoiceColumnOrder is list && data.invoiceColumnOrder.size() <= 40 && (data.invoiceColumnOrder.size() == 0 || (data.invoiceColumnOrder[0] is string && data.invoiceColumnOrder[0].size() <= 128)))) &&
+        (!('paymentColumnOrder' in data) || (data.paymentColumnOrder is list && data.paymentColumnOrder.size() <= 40 && (data.paymentColumnOrder.size() == 0 || (data.paymentColumnOrder[0] is string && data.paymentColumnOrder[0].size() <= 128)))) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidInvoice(data, userId, invoiceId) {
+      return data.keys().hasAll(['id', 'ownerId', 'companyId', 'date', 'invoiceNo', 'amount', 'description', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'companyId', 'date', 'invoiceNo', 'amount', 'description', 'customFields', 'isReconciled', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.id == invoiceId &&
+        isValidId(data.ownerId) &&
+        data.ownerId == userId &&
+        isValidId(data.companyId) &&
+        data.date is string && data.date.size() >= 8 && data.date.size() <= 20 &&
+        data.invoiceNo is string && data.invoiceNo.size() >= 1 && data.invoiceNo.size() <= 100 &&
+        data.amount is number &&
+        data.description is string && data.description.size() <= 1000 &&
+        (!('customFields' in data) || (data.customFields is map && data.customFields.keys().size() <= 30)) &&
+        (!('isReconciled' in data) || data.isReconciled is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data, userId, paymentId) {
+      return data.keys().hasAll(['id', 'ownerId', 'companyId', 'date', 'amount', 'description', 'paymentMethod', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'companyId', 'date', 'amount', 'description', 'paymentMethod', 'customFields', 'isReconciled', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.id == paymentId &&
+        isValidId(data.ownerId) &&
+        data.ownerId == userId &&
+        isValidId(data.companyId) &&
+        data.date is string && data.date.size() >= 8 && data.date.size() <= 20 &&
+        data.amount is number &&
+        data.description is string && data.description.size() <= 1000 &&
+        data.paymentMethod is string && data.paymentMethod.size() <= 50 &&
+        data.paymentMethod in ['Banka Havalesi/EFT', 'Nakit', 'Çek', 'Senet', 'Kredi Kartı', 'Diğer'] &&
+        (!('customFields' in data) || (data.customFields is map && data.customFields.keys().size() <= 30)) &&
+        (!('isReconciled' in data) || data.isReconciled is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // WORKSPACE & SUBCOLLECTIONS
+    // =========================================================================
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId) &&
+        isVerifiedOwner(userId) &&
+        isValidWorkspace(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId) &&
+        isVerifiedOwner(userId) &&
+        isValidWorkspace(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'mainCompanyName',
+          'mainCompanyTaxNo',
+          'fiscalYear',
+          'currency',
+          'companyDetailTheme',
+          'updatedAt'
+        ]);
+
+      allow delete: if false;
+
+      // Companies Subcollection
+      match /companies/{companyId} {
+        allow get: if isValidId(userId) && isValidId(companyId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) &&
+          isValidId(companyId) &&
+          isVerifiedOwner(userId) &&
+          isValidCompany(incoming(), userId, companyId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) &&
+          isValidId(companyId) &&
+          isVerifiedOwner(userId) &&
+          isValidCompany(incoming(), userId, companyId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            // Action: Update company profile details
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'gridRow', 'gridCol', 'phone', 'taxNumber', 'taxOffice', 'address', 'notes', 'updatedAt'
+            ]) ||
+            // Action: Update custom columns or column ordering
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'customColumns', 'invoiceColumnOrder', 'paymentColumnOrder', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isValidId(userId) && isValidId(companyId) && isVerifiedOwner(userId);
+      }
+
+      // Invoices Subcollection
+      match /invoices/{invoiceId} {
+        allow get: if isValidId(userId) && isValidId(invoiceId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) &&
+          isValidId(invoiceId) &&
+          isVerifiedOwner(userId) &&
+          isValidInvoice(incoming(), userId, invoiceId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          existsAfter(/databases/$(database)/documents/users/$(userId)/companies/$(incoming().companyId));
+
+        allow update: if isValidId(userId) &&
+          isValidId(invoiceId) &&
+          isVerifiedOwner(userId) &&
+          isValidInvoice(incoming(), userId, invoiceId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().companyId == existing().companyId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            // Action: Toggle reconciliation check mark
+            incoming().diff(existing()).affectedKeys().hasOnly(['isReconciled', 'updatedAt']) ||
+            // Action: Edit invoice fields
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'date', 'invoiceNo', 'amount', 'description', 'customFields', 'isReconciled', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isValidId(userId) && isValidId(invoiceId) && isVerifiedOwner(userId);
+      }
+
+      // Payments Subcollection
+      match /payments/{paymentId} {
+        allow get: if isValidId(userId) && isValidId(paymentId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId) &&
+          isValidId(paymentId) &&
+          isVerifiedOwner(userId) &&
+          isValidPayment(incoming(), userId, paymentId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          existsAfter(/databases/$(database)/documents/users/$(userId)/companies/$(incoming().companyId));
+
+        allow update: if isValidId(userId) &&
+          isValidId(paymentId) &&
+          isVerifiedOwner(userId) &&
+          isValidPayment(incoming(), userId, paymentId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().companyId == existing().companyId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            // Action: Toggle reconciliation check mark
+            incoming().diff(existing()).affectedKeys().hasOnly(['isReconciled', 'updatedAt']) ||
+            // Action: Edit payment fields
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'date', 'amount', 'description', 'paymentMethod', 'customFields', 'isReconciled', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isValidId(userId) && isValidId(paymentId) && isVerifiedOwner(userId);
+      }
+    }
+  }
+}

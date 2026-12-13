@@ -62,10 +62,11 @@ export default defineConfig(() => {
           ]
         },
         workbox: {
+          maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           globIgnores: ['**/*.wasm'],
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/.*\.wasm$/, /^\/@vite/],
+          navigateFallbackDenylist: [/^\/.*\.wasm$/, /^\/@vite/, /^\/__\/auth/],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

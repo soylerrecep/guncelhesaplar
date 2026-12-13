@@ -36,7 +36,12 @@ import {
   ArrowLeftRight,
   GripVertical,
   History,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Wrench,
+  LayoutGrid,
+  Table2,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 
 interface CompanyDetailProps {
@@ -170,6 +175,11 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
   // Optional expanded form view toggles
   const [showExpandedInvForm, setShowExpandedInvForm] = useState(false);
   const [showExpandedPayForm, setShowExpandedPayForm] = useState(false);
+
+  // Mobile-specific responsive state (< xl / < md)
+  const [mobileActiveTab, setMobileActiveTab] = useState<'invoices' | 'payments'>('invoices');
+  const [mobileDataStyle, setMobileDataStyle] = useState<'cards' | 'table'>('cards');
+  const [showMobileTools, setShowMobileTools] = useState(false);
 
   // Feedback banner for Ctrl+D, Excel operations, and column moves
   const [excelFeedback, setExcelFeedback] = useState<{
@@ -1054,40 +1064,72 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
         </div>
       )}
 
-      {/* Top Header Bar (Modern Neutral Gray) */}
-      <header className="bg-[#1b2028] border-b border-slate-700/80 px-4 sm:px-8 py-3 sticky top-0 z-30 shadow-md">
-        <div className="max-w-[1700px] mx-auto flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+      {/* Top Header Bar (Compact on Mobile, Full Toolbar on Desktop) */}
+      <header className="bg-[#1b2028] border-b border-slate-700/80 px-3 sm:px-8 py-2.5 sm:py-3 sticky top-0 z-30 shadow-md">
+        <div className="max-w-[1700px] mx-auto flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               onClick={onBack}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-all cursor-pointer shadow-xs"
+              className="min-h-[40px] sm:min-h-0 flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-lg border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-all cursor-pointer shadow-xs shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>Şirketler Listesi</span>
+              <span className="hidden sm:inline">Şirketler Listesi</span>
+              <span className="sm:hidden">Geri</span>
             </button>
             <div className="h-6 w-px bg-slate-700 hidden sm:block" />
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="font-bold text-base sm:text-lg text-white leading-tight">
+                <h1 className="font-bold text-sm sm:text-lg text-white leading-tight truncate">
                   {company.name}
                 </h1>
-                <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 font-mono">
-                  Konum: R{company.gridRow}-C{company.gridCol}
+                <span className="hidden sm:inline-block text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 font-mono shrink-0">
+                  S{company.gridRow}:C{company.gridCol}
                 </span>
                 {company.taxOffice && (
-                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700">
+                  <span className="hidden md:inline-block text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 shrink-0">
                     {company.taxOffice}
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-3 text-xs text-slate-400 mt-0.5">
+              <div className="hidden sm:flex items-center gap-3 text-xs text-slate-400 mt-0.5">
                 {company.taxNumber && <span>VKN/TC: {company.taxNumber}</span>}
                 {company.phone && <span>Tel: {company.phone}</span>}
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          {/* Mobile Compact Header Actions (< lg) */}
+          <div className="flex lg:hidden items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handlePrint}
+              className="min-h-[40px] px-2.5 py-1.5 rounded-lg border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+              title="Ekstre Yazdır"
+            >
+              <Printer className="w-4 h-4 text-slate-300" />
+              <span className="hidden sm:inline">Ekstre</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowMobileTools((prev) => !prev)}
+              className={`min-h-[40px] px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors ${
+                showMobileTools
+                  ? 'border-sky-500 bg-sky-950/70 text-sky-200'
+                  : 'border-slate-600 bg-slate-800 text-slate-200'
+              }`}
+            >
+              <Wrench className="w-3.5 h-3.5 text-sky-400" />
+              <span>Araçlar</span>
+              {showMobileTools ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
+            </button>
+          </div>
+
+          {/* Desktop Full Header Action Buttons (lg+) */}
+          <div className="hidden lg:flex items-center gap-2 flex-wrap">
             {/* Devir / Açılış Bakiyesi Butonu */}
             <button
               onClick={() => setIsOpeningBalanceModalOpen(true)}
@@ -1155,8 +1197,84 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
         </div>
       </header>
 
-      {/* Global Shortcut & Column Help Banner */}
-      <div className="bg-[#191e27] border-b border-slate-800 px-4 sm:px-8 py-1.5 text-xs text-slate-400">
+      {/* Mobile Expandable Tools Drawer (< lg) */}
+      {showMobileTools && (
+        <div className="lg:hidden bg-[#181e27] border-b border-slate-700 px-3 py-3 space-y-2.5">
+          {(company.taxNumber || company.phone || company.taxOffice) && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400 pb-1.5 border-b border-slate-800">
+              {company.taxOffice && <span>V.D.: {company.taxOffice}</span>}
+              {company.taxNumber && <span>VKN/TC: {company.taxNumber}</span>}
+              {company.phone && <span>Tel: {company.phone}</span>}
+            </div>
+          )}
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                setIsOpeningBalanceModalOpen(true);
+                setShowMobileTools(false);
+              }}
+              className="min-h-[42px] flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-amber-600/60 bg-amber-950/40 text-amber-200 font-semibold cursor-pointer"
+            >
+              <History className="w-4 h-4 text-amber-400" />
+              <span>Devir Bakiyesi</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setBulkImportInitialType(mobileActiveTab === 'payments' ? 'payment' : 'invoice');
+                setIsBulkImportModalOpen(true);
+                setShowMobileTools(false);
+              }}
+              className="min-h-[42px] flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-sky-600/60 bg-sky-950/40 text-sky-200 font-semibold cursor-pointer"
+            >
+              <FileSpreadsheet className="w-4 h-4 text-sky-400" />
+              <span>Toplu Yükle</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setOrderModalTab(mobileActiveTab === 'payments' ? 'payment' : 'invoice');
+                setIsColumnOrderModalOpen(true);
+                setShowMobileTools(false);
+              }}
+              className="min-h-[42px] flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-700 bg-slate-800 text-slate-200 font-semibold cursor-pointer"
+            >
+              <ArrowLeftRight className="w-4 h-4 text-sky-400" />
+              <span>Sütun Sırası</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setIsCustomColModalOpen(true);
+                setShowMobileTools(false);
+              }}
+              className="min-h-[42px] flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-sky-800/80 bg-sky-950/40 text-sky-200 font-semibold cursor-pointer"
+            >
+              <Columns className="w-4 h-4 text-sky-400" />
+              <span>Özel Sütun ({(company.customColumns || []).length})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                onEditCompany(company);
+                setShowMobileTools(false);
+              }}
+              className="col-span-2 min-h-[42px] flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-700 bg-slate-800 text-slate-200 font-semibold cursor-pointer"
+            >
+              <Edit2 className="w-4 h-4" />
+              <span>Şirket Bilgilerini Düzenle</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Global Shortcut & Column Help Banner (Desktop Only) */}
+      <div className="hidden md:block bg-[#191e27] border-b border-slate-800 px-4 sm:px-8 py-1.5 text-xs text-slate-400">
         <div className="max-w-[1700px] mx-auto flex flex-wrap items-center justify-between gap-2 text-[11px]">
           <div className="flex items-center gap-2 sm:gap-4 flex-wrap">
             <span className="flex items-center gap-1.5 font-bold text-slate-300">
@@ -1195,44 +1313,48 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
         </div>
       </div>
 
-      {/* Summary KPI Cards Bar */}
-      <section className="px-4 sm:px-8 py-4 max-w-[1700px] mx-auto w-full">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+      {/* Summary KPI Cards Bar (2+1 on Mobile, 3 Columns on Desktop) */}
+      <section className="px-3 sm:px-8 py-3 sm:py-4 max-w-[1700px] mx-auto w-full">
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-3">
           {/* Total Invoices Card */}
-          <div className="bg-[#1e232b] border border-slate-700/80 rounded-xl p-3.5 shadow-sm">
-            <div className="flex items-center justify-between">
-              <span className="text-slate-400 text-xs font-medium">Toplam Gelen Fatura</span>
-              <div className="p-1.5 rounded-lg bg-rose-950/60 text-rose-400 border border-rose-800/40">
-                <TrendingUp className="w-4 h-4" />
+          <div className="bg-[#1e232b] border border-slate-700/80 rounded-xl p-3 sm:p-3.5 shadow-sm">
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-slate-400 text-[11px] sm:text-xs font-medium truncate">
+                Gelen Fatura
+              </span>
+              <div className="p-1 sm:p-1.5 rounded-lg bg-rose-950/60 text-rose-400 border border-rose-800/40 shrink-0">
+                <TrendingUp className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </div>
             </div>
-            <div className="mt-1 flex items-baseline justify-between">
-              <span className="text-lg font-bold font-mono text-rose-300 tabular-nums">
+            <div className="mt-1 flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-0.5">
+              <span className="text-sm sm:text-lg font-bold font-mono text-rose-300 tabular-nums truncate">
                 {formatCurrencyTRY(totalInvoices, currency)}
               </span>
-              <span className="text-[11px] text-slate-400">{invoices.length} fatura</span>
+              <span className="text-[10px] sm:text-[11px] text-slate-400">{invoices.length} fatura</span>
             </div>
           </div>
 
           {/* Total Payments Card */}
-          <div className="bg-[#1e232b] border border-slate-700/80 rounded-xl p-3.5 shadow-sm">
-            <div className="flex items-center justify-between">
-              <span className="text-slate-400 text-xs font-medium">Toplam Yapılan Ödeme</span>
-              <div className="p-1.5 rounded-lg bg-emerald-950/60 text-emerald-400 border border-emerald-800/40">
-                <TrendingDown className="w-4 h-4" />
+          <div className="bg-[#1e232b] border border-slate-700/80 rounded-xl p-3 sm:p-3.5 shadow-sm">
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-slate-400 text-[11px] sm:text-xs font-medium truncate">
+                Yapılan Ödeme
+              </span>
+              <div className="p-1 sm:p-1.5 rounded-lg bg-emerald-950/60 text-emerald-400 border border-emerald-800/40 shrink-0">
+                <TrendingDown className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </div>
             </div>
-            <div className="mt-1 flex items-baseline justify-between">
-              <span className="text-lg font-bold font-mono text-emerald-300 tabular-nums">
+            <div className="mt-1 flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-0.5">
+              <span className="text-sm sm:text-lg font-bold font-mono text-emerald-300 tabular-nums truncate">
                 {formatCurrencyTRY(totalPayments, currency)}
               </span>
-              <span className="text-[11px] text-slate-400">{payments.length} ödeme</span>
+              <span className="text-[10px] sm:text-[11px] text-slate-400">{payments.length} ödeme</span>
             </div>
           </div>
 
           {/* Net Balance Card */}
           <div
-            className={`border rounded-xl p-3.5 shadow-sm ${
+            className={`col-span-2 md:col-span-1 border rounded-xl p-3 sm:p-3.5 shadow-sm ${
               balance > 0.005
                 ? 'bg-rose-950/20 border-rose-800/60'
                 : balance < -0.005
@@ -1243,7 +1365,7 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
             <div className="flex items-center justify-between">
               <span className="text-slate-400 text-xs font-medium">Net Güncel Bakiye</span>
               <span
-                className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${
+                className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded ${
                   balance > 0.005
                     ? 'bg-rose-900/60 text-rose-300 border border-rose-700'
                     : balance < -0.005
@@ -1256,7 +1378,7 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
             </div>
             <div className="mt-1">
               <span
-                className={`text-xl font-black font-mono tracking-tight tabular-nums ${
+                className={`text-lg sm:text-xl font-black font-mono tracking-tight tabular-nums ${
                   balance > 0.005
                     ? 'text-rose-400'
                     : balance < -0.005
@@ -1271,12 +1393,74 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
         </div>
       </section>
 
+      {/* Mobile/Tablet Section Tabs (< xl) + Card/Table Switcher (< md) */}
+      <div className="xl:hidden px-3 sm:px-8 pb-3 max-w-[1700px] mx-auto w-full space-y-2">
+        <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#1b2028] border border-slate-700 rounded-xl">
+          <button
+            type="button"
+            onClick={() => setMobileActiveTab('invoices')}
+            className={`min-h-[44px] px-3 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+              mobileActiveTab === 'invoices'
+                ? 'bg-rose-600 text-white shadow'
+                : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            <FileText className="w-4 h-4 shrink-0" />
+            <span>Faturalar ({invoices.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMobileActiveTab('payments')}
+            className={`min-h-[44px] px-3 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+              mobileActiveTab === 'payments'
+                ? 'bg-emerald-600 text-white shadow'
+                : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            <CreditCard className="w-4 h-4 shrink-0" />
+            <span>Ödemeler ({payments.length})</span>
+          </button>
+        </div>
+
+        {/* Mobile Cards vs Spreadsheet Table Toggle */}
+        <div className="md:hidden flex items-center justify-between px-1 text-[11px] text-slate-400">
+          <span>Görünüm Modu:</span>
+          <div className="flex items-center bg-slate-900 border border-slate-700 rounded-lg p-0.5">
+            <button
+              type="button"
+              onClick={() => setMobileDataStyle('cards')}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-md cursor-pointer ${
+                mobileDataStyle === 'cards' ? 'bg-slate-700 text-white font-semibold' : 'text-slate-400'
+              }`}
+            >
+              <LayoutGrid className="w-3 h-3" />
+              <span>Mobil Kartlar</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileDataStyle('table')}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-md cursor-pointer ${
+                mobileDataStyle === 'table' ? 'bg-slate-700 text-white font-semibold' : 'text-slate-400'
+              }`}
+            >
+              <Table2 className="w-3 h-3" />
+              <span>Tablo</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
       {/* Main Dual Grid: Gelen Faturalar & Yapılan Ödemeler */}
-      <main className="px-4 sm:px-8 max-w-[1700px] mx-auto w-full grid grid-cols-1 xl:grid-cols-2 gap-5 flex-1">
+      <main className="px-3 sm:px-8 max-w-[1700px] mx-auto w-full grid grid-cols-1 xl:grid-cols-2 gap-5 flex-1">
         {/* ========================================================= */}
         {/* SOL TARAF: GELEN FATURALAR                                 */}
         {/* ========================================================= */}
-        <section className="bg-[#242a34] border border-slate-700 rounded-xl shadow-lg overflow-hidden flex flex-col">
+        <section
+          className={`bg-[#242a34] border border-slate-700 rounded-xl shadow-lg overflow-hidden flex-col ${
+            mobileActiveTab === 'invoices' ? 'flex' : 'hidden xl:flex'
+          }`}
+        >
           {/* Section Header */}
           <div className="bg-[#1c212a] px-4 py-3 border-b border-slate-700 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -1359,8 +1543,8 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
             </div>
           </div>
 
-          {/* Quick Helper Subheader Bar */}
-          <div className="bg-[#19202a] px-3.5 py-1.5 border-b border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
+          {/* Quick Helper Subheader Bar (Desktop) */}
+          <div className="hidden md:flex bg-[#19202a] px-3.5 py-1.5 border-b border-slate-800 items-center justify-between text-[11px] text-slate-400">
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1 font-semibold text-rose-300">
                 <span className="w-2 h-2 rounded-full bg-rose-400 animate-pulse"></span>
@@ -1387,9 +1571,26 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
             </div>
           </div>
 
-          {/* Optional Expanded Form */}
+          {/* Mobile Quick Add Invoice Toggle (< md) */}
+          <div className="md:hidden p-3 bg-[#19202a] border-b border-slate-800">
+            <button
+              type="button"
+              onClick={() => setShowExpandedInvForm((prev) => !prev)}
+              className="w-full min-h-[44px] py-2 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{showExpandedInvForm ? 'Fatura Giriş Formunu Gizle' : '+ Yeni Fatura Ekle'}</span>
+            </button>
+          </div>
+
+          {/* Optional Expanded Form (also used on Mobile Quick Add) */}
           {showExpandedInvForm && (
             <form onSubmit={(e) => { e.preventDefault(); submitInvoice(); }} className="p-4 bg-[#1e232c] border-b border-slate-700/80">
+              {formError && (
+                <div className="mb-3 p-2.5 rounded-lg bg-rose-950/70 border border-rose-700 text-rose-200 text-xs">
+                  {formError}
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-400 mb-1">
@@ -1400,23 +1601,23 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
                     onChange={setInvDate}
                     fiscalYear={fiscalYear}
                     onCtrlD={() => copyInvoiceFieldFromAbove('date')}
-                    className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 focus:outline-none focus:border-rose-500"
+                    className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 sm:py-1.5 text-slate-100 focus:outline-none focus:border-rose-500"
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-                    Tutar ({currency}) * (0 girilebilir)
+                    Tutar ({currency}) * (0 veya -/+ girilebilir)
                   </label>
                   <input
                     type="number"
                     step="any"
-                    min="0"
+                    inputMode="decimal"
                     required
                     placeholder="0,00"
                     value={invAmount}
                     onChange={(e) => setInvAmount(e.target.value)}
                     onKeyDown={(e) => handleInvoiceCellKeyDown(e, 'amount')}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-rose-300 focus:outline-none focus:border-rose-500"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 sm:py-1.5 text-sm sm:text-xs font-mono font-bold text-rose-300 focus:outline-none focus:border-rose-500"
                   />
                 </div>
                 <div>
@@ -1430,7 +1631,7 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
                     value={invNo}
                     onChange={(e) => setInvNo(e.target.value)}
                     onKeyDown={(e) => handleInvoiceCellKeyDown(e, 'invoiceNo')}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold uppercase text-slate-100 focus:outline-none focus:border-rose-500"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 sm:py-1.5 text-sm sm:text-xs font-mono font-bold uppercase text-slate-100 focus:outline-none focus:border-rose-500"
                   />
                 </div>
               </div>
@@ -1441,31 +1642,174 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
                   value={invDesc}
                   onChange={(e) => setInvDesc(e.target.value)}
                   onKeyDown={(e) => handleInvoiceCellKeyDown(e, 'description')}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-rose-500"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 sm:py-1.5 text-sm sm:text-xs text-slate-100 focus:outline-none focus:border-rose-500"
                 />
               </div>
-              <div className="mt-3 flex justify-end gap-2">
+
+              {invoiceColumns.length > 0 && (
+                <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {invoiceColumns.map((col) => (
+                    <div key={col.id}>
+                      <label className="block text-[11px] font-semibold text-sky-300 mb-1">
+                        {col.name}
+                      </label>
+                      {col.type === 'date' ? (
+                        <SmartDateInput
+                          value={invCustomFields[col.id] || ''}
+                          onChange={(d) => setInvCustomFields((prev) => ({ ...prev, [col.id]: d }))}
+                          fiscalYear={fiscalYear}
+                          className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 sm:py-1.5 text-slate-100"
+                        />
+                      ) : (
+                        <input
+                          type={col.type === 'number' ? 'number' : 'text'}
+                          step={col.type === 'number' ? 'any' : undefined}
+                          placeholder={col.placeholder || col.name}
+                          value={invCustomFields[col.id] || ''}
+                          onChange={(e) =>
+                            setInvCustomFields((prev) => ({ ...prev, [col.id]: e.target.value }))
+                          }
+                          className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 sm:py-1.5 text-sm sm:text-xs text-slate-100 focus:outline-none focus:border-sky-500"
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="mt-3 flex flex-wrap justify-end gap-2">
                 <button
                   type="button"
                   onClick={copyAllInvoiceFromAbove}
-                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs rounded-lg transition-colors border border-slate-700 flex items-center gap-1 cursor-pointer"
+                  className="hidden sm:flex px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs rounded-lg transition-colors border border-slate-700 items-center gap-1 cursor-pointer"
                 >
                   <Copy className="w-3.5 h-3.5" />
                   <span>Üst Satırı Kopyala (Ctrl+D)</span>
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-1.5 bg-rose-600 hover:bg-rose-500 active:bg-rose-700 text-white font-bold text-xs rounded-lg transition-colors shadow-sm flex items-center gap-1.5 cursor-pointer"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-5 py-2 sm:py-1.5 bg-rose-600 hover:bg-rose-500 active:bg-rose-700 text-white font-bold text-xs rounded-xl sm:rounded-lg transition-colors shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>Fatura Ekle</span>
+                  <span>Fatura Kaydet</span>
                 </button>
               </div>
             </form>
           )}
 
+          {/* MOBILE INVOICE CARDS (< md when mobileDataStyle === 'cards') */}
+          {mobileDataStyle === 'cards' && (
+            <div className="md:hidden divide-y divide-slate-800/90">
+              {invoices.length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-400">
+                  Henüz fatura kaydı bulunmuyor. Yukarıdaki "+ Yeni Fatura Ekle" butonunu kullanabilirsiniz.
+                </div>
+              ) : (
+                invoices.map((inv) => (
+                  <div
+                    key={inv.id}
+                    className={`p-3 flex items-start gap-2.5 transition-colors ${
+                      inv.isReconciled ? 'bg-emerald-950/20' : ''
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleToggleInvoiceReconciled(inv)}
+                      className={`mt-0.5 shrink-0 inline-flex items-center justify-center w-10 h-10 rounded-xl transition-all cursor-pointer ${
+                        inv.isReconciled
+                          ? 'bg-emerald-500 text-slate-950 font-black shadow-sm ring-2 ring-emerald-400/50'
+                          : 'bg-slate-800 text-slate-500 border border-slate-700'
+                      }`}
+                      title="Mutabakat Onayı"
+                    >
+                      <Check className={`w-5 h-5 ${inv.isReconciled ? 'stroke-[3]' : 'opacity-40'}`} />
+                    </button>
+
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="font-mono font-bold text-xs text-white block truncate">
+                            {inv.invoiceNo}
+                          </span>
+                          <span className="text-[11px] font-mono text-slate-400">
+                            {formatDateTR(inv.date)}
+                          </span>
+                        </div>
+                        <span className="font-mono font-extrabold text-sm text-rose-300 tabular-nums shrink-0">
+                          {formatCurrencyTRY(inv.amount, currency)}
+                        </span>
+                      </div>
+
+                      {inv.description && (
+                        <p className="text-xs text-slate-300 break-words leading-snug">
+                          {inv.description}
+                        </p>
+                      )}
+
+                      {invoiceColumns.length > 0 && (
+                        <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-sky-300/90 pt-0.5">
+                          {invoiceColumns.map((col) => {
+                            const val = inv.customFields?.[col.id];
+                            if (val === undefined || val === '') return null;
+                            return (
+                              <span key={col.id}>
+                                <span className="text-slate-400">{col.name}:</span>{' '}
+                                {col.type === 'date' ? formatDateTR(String(val)) : String(val)}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-end gap-1.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setEditingInvoice(inv)}
+                          className="min-h-[36px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-medium flex items-center gap-1 cursor-pointer"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                          <span>Düzenle</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmModalState({
+                              isOpen: true,
+                              title: 'Faturayı Sil',
+                              message: `${inv.invoiceNo} numaralı ${formatCurrencyTRY(inv.amount, currency)} tutarındaki faturayı silmek istediğinize emin misiniz?`,
+                              confirmLabel: 'Evet, Sil',
+                              isDanger: true,
+                              action: () => {
+                                onDeleteInvoice(inv.id);
+                                setConfirmModalState((prev) => ({ ...prev, isOpen: false }));
+                                showFeedback(`✓ ${inv.invoiceNo} numaralı fatura silindi`, 'info');
+                              }
+                            });
+                          }}
+                          className="min-h-[36px] px-2.5 py-1 rounded-lg bg-rose-950/60 hover:bg-rose-900/80 text-rose-300 text-[11px] font-medium flex items-center gap-1 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Sil</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+
+              <div className="px-4 py-3 bg-[#1b2028] flex items-center justify-between text-xs font-bold">
+                <span className="text-slate-300">
+                  Toplam ({invoices.length} Fatura)
+                </span>
+                <span className="font-mono text-sm text-rose-300 tabular-nums">
+                  {formatCurrencyTRY(totalInvoices, currency)}
+                </span>
+              </div>
+            </div>
+          )}
+
           {/* Invoices Table with Direct Excel-Style Grid Entry & Mutabakat Tick */}
-          <div className="overflow-x-auto flex-1 max-h-[600px]">
+          <div className={`overflow-x-auto flex-1 max-h-[600px] ${mobileDataStyle === 'table' ? 'block' : 'hidden md:block'}`}>
             <table className="w-full text-left text-xs">
               <thead className="bg-[#1b2028] text-slate-400 border-b border-slate-700 sticky top-0 z-10">
                 <tr>
@@ -1735,7 +2079,11 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
         {/* ========================================================= */}
         {/* SAĞ TARAF: YAPILAN ÖDEMELER                                */}
         {/* ========================================================= */}
-        <section className="bg-[#242a34] border border-slate-700 rounded-xl shadow-lg overflow-hidden flex flex-col">
+        <section
+          className={`bg-[#242a34] border border-slate-700 rounded-xl shadow-lg overflow-hidden flex-col ${
+            mobileActiveTab === 'payments' ? 'flex' : 'hidden xl:flex'
+          }`}
+        >
           {/* Section Header */}
           <div className="bg-[#1c212a] px-4 py-3 border-b border-slate-700 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -1818,8 +2166,8 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
             </div>
           </div>
 
-          {/* Quick Helper Subheader Bar */}
-          <div className="bg-[#19202a] px-3.5 py-1.5 border-b border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
+          {/* Quick Helper Subheader Bar (Desktop) */}
+          <div className="hidden md:flex bg-[#19202a] px-3.5 py-1.5 border-b border-slate-800 items-center justify-between text-[11px] text-slate-400">
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1 font-semibold text-emerald-300">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
@@ -1846,9 +2194,26 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
             </div>
           </div>
 
-          {/* Optional Expanded Form */}
+          {/* Mobile Quick Add Payment Toggle (< md) */}
+          <div className="md:hidden p-3 bg-[#19202a] border-b border-slate-800">
+            <button
+              type="button"
+              onClick={() => setShowExpandedPayForm((prev) => !prev)}
+              className="w-full min-h-[44px] py-2 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{showExpandedPayForm ? 'Ödeme Giriş Formunu Gizle' : '+ Yeni Ödeme Kaydet'}</span>
+            </button>
+          </div>
+
+          {/* Optional Expanded Form (also used on Mobile Quick Add) */}
           {showExpandedPayForm && (
             <form onSubmit={(e) => { e.preventDefault(); submitPayment(); }} className="p-4 bg-[#1e232c] border-b border-slate-700/80">
+              {formError && (
+                <div className="mb-3 p-2.5 rounded-lg bg-rose-950/70 border border-rose-700 text-rose-200 text-xs">
+                  {formError}
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-400 mb-1">
@@ -1859,23 +2224,23 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
                     onChange={setPayDate}
                     fiscalYear={fiscalYear}
                     onCtrlD={() => copyPaymentFieldFromAbove('date')}
-                    className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 focus:outline-none focus:border-emerald-500"
+                    className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 sm:py-1.5 text-slate-100 focus:outline-none focus:border-emerald-500"
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-                    Miktar ({currency}) * (0 girilebilir)
+                    Miktar ({currency}) * (0 veya -/+ girilebilir)
                   </label>
                   <input
                     type="number"
                     step="any"
-                    min="0"
+                    inputMode="decimal"
                     required
                     placeholder="0,00"
                     value={payAmount}
                     onChange={(e) => setPayAmount(e.target.value)}
                     onKeyDown={(e) => handlePaymentCellKeyDown(e, 'amount')}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-emerald-300 focus:outline-none focus:border-emerald-500"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 sm:py-1.5 text-sm sm:text-xs font-mono font-bold text-emerald-300 focus:outline-none focus:border-emerald-500"
                   />
                 </div>
                 <div>
@@ -1885,7 +2250,7 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
                   <select
                     value={payMethod}
                     onChange={(e) => setPayMethod(e.target.value as PaymentMethod)}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-emerald-500"
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 sm:py-1.5 text-sm sm:text-xs text-slate-100 focus:outline-none focus:border-emerald-500"
                   >
                     <option value="Banka Havalesi/EFT">Banka Havalesi/EFT</option>
                     <option value="Nakit">Nakit</option>
@@ -1903,21 +2268,53 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
                   value={payDesc}
                   onChange={(e) => setPayDesc(e.target.value)}
                   onKeyDown={(e) => handlePaymentCellKeyDown(e, 'description')}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 sm:py-1.5 text-sm sm:text-xs text-slate-100 focus:outline-none focus:border-emerald-500"
                 />
               </div>
-              <div className="mt-3 flex justify-end gap-2">
+
+              {paymentColumns.length > 0 && (
+                <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {paymentColumns.map((col) => (
+                    <div key={col.id}>
+                      <label className="block text-[11px] font-semibold text-emerald-300 mb-1">
+                        {col.name}
+                      </label>
+                      {col.type === 'date' ? (
+                        <SmartDateInput
+                          value={payCustomFields[col.id] || ''}
+                          onChange={(d) => setPayCustomFields((prev) => ({ ...prev, [col.id]: d }))}
+                          fiscalYear={fiscalYear}
+                          className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 sm:py-1.5 text-slate-100"
+                        />
+                      ) : (
+                        <input
+                          type={col.type === 'number' ? 'number' : 'text'}
+                          step={col.type === 'number' ? 'any' : undefined}
+                          placeholder={col.placeholder || col.name}
+                          value={payCustomFields[col.id] || ''}
+                          onChange={(e) =>
+                            setPayCustomFields((prev) => ({ ...prev, [col.id]: e.target.value }))
+                          }
+                          className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 sm:py-1.5 text-sm sm:text-xs text-slate-100 focus:outline-none focus:border-emerald-500"
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="mt-3 flex flex-wrap justify-end gap-2">
                 <button
                   type="button"
                   onClick={copyAllPaymentFromAbove}
-                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs rounded-lg transition-colors border border-slate-700 flex items-center gap-1 cursor-pointer"
+                  className="hidden sm:flex px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-xs rounded-lg transition-colors border border-slate-700 items-center gap-1 cursor-pointer"
                 >
                   <Copy className="w-3.5 h-3.5" />
                   <span>Üst Satırı Kopyala (Ctrl+D)</span>
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-1.5 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white font-bold text-xs rounded-lg transition-colors shadow-sm flex items-center gap-1.5 cursor-pointer"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-5 py-2 sm:py-1.5 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white font-bold text-xs rounded-xl sm:rounded-lg transition-colors shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Ödeme Kaydet</span>
@@ -1926,8 +2323,119 @@ export const CompanyDetail: React.FC<CompanyDetailProps> = ({
             </form>
           )}
 
+          {/* MOBILE PAYMENT CARDS (< md when mobileDataStyle === 'cards') */}
+          {mobileDataStyle === 'cards' && (
+            <div className="md:hidden divide-y divide-slate-800/90">
+              {payments.length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-400">
+                  Henüz ödeme kaydı bulunmuyor. Yukarıdaki "+ Yeni Ödeme Kaydet" butonunu kullanabilirsiniz.
+                </div>
+              ) : (
+                payments.map((pay) => (
+                  <div
+                    key={pay.id}
+                    className={`p-3 flex items-start gap-2.5 transition-colors ${
+                      pay.isReconciled ? 'bg-emerald-950/20' : ''
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleTogglePaymentReconciled(pay)}
+                      className={`mt-0.5 shrink-0 inline-flex items-center justify-center w-10 h-10 rounded-xl transition-all cursor-pointer ${
+                        pay.isReconciled
+                          ? 'bg-emerald-500 text-slate-950 font-black shadow-sm ring-2 ring-emerald-400/50'
+                          : 'bg-slate-800 text-slate-500 border border-slate-700'
+                      }`}
+                      title="Mutabakat Onayı"
+                    >
+                      <Check className={`w-5 h-5 ${pay.isReconciled ? 'stroke-[3]' : 'opacity-40'}`} />
+                    </button>
+
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="text-xs font-bold text-white block truncate">
+                            {pay.paymentMethod}
+                          </span>
+                          <span className="text-[11px] font-mono text-slate-400">
+                            {formatDateTR(pay.date)}
+                          </span>
+                        </div>
+                        <span className="font-mono font-extrabold text-sm text-emerald-300 tabular-nums shrink-0">
+                          {formatCurrencyTRY(pay.amount, currency)}
+                        </span>
+                      </div>
+
+                      {pay.description && (
+                        <p className="text-xs text-slate-300 break-words leading-snug">
+                          {pay.description}
+                        </p>
+                      )}
+
+                      {paymentColumns.length > 0 && (
+                        <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-emerald-300/90 pt-0.5">
+                          {paymentColumns.map((col) => {
+                            const val = pay.customFields?.[col.id];
+                            if (val === undefined || val === '') return null;
+                            return (
+                              <span key={col.id}>
+                                <span className="text-slate-400">{col.name}:</span>{' '}
+                                {col.type === 'date' ? formatDateTR(String(val)) : String(val)}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-end gap-1.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setEditingPayment(pay)}
+                          className="min-h-[36px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-medium flex items-center gap-1 cursor-pointer"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                          <span>Düzenle</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmModalState({
+                              isOpen: true,
+                              title: 'Ödeme Kaydını Sil',
+                              message: `${pay.paymentMethod} türündeki ${formatCurrencyTRY(pay.amount, currency)} tutarlı ödeme kaydını silmek istediğinize emin misiniz?`,
+                              confirmLabel: 'Evet, Sil',
+                              isDanger: true,
+                              action: () => {
+                                onDeletePayment(pay.id);
+                                setConfirmModalState((prev) => ({ ...prev, isOpen: false }));
+                                showFeedback(`✓ Ödeme kaydı silindi`, 'info');
+                              }
+                            });
+                          }}
+                          className="min-h-[36px] px-2.5 py-1 rounded-lg bg-rose-950/60 hover:bg-rose-900/80 text-rose-300 text-[11px] font-medium flex items-center gap-1 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Sil</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+
+              <div className="px-4 py-3 bg-[#1b2028] flex items-center justify-between text-xs font-bold">
+                <span className="text-slate-300">
+                  Toplam ({payments.length} Ödeme)
+                </span>
+                <span className="font-mono text-sm text-emerald-300 tabular-nums">
+                  {formatCurrencyTRY(totalPayments, currency)}
+                </span>
+              </div>
+            </div>
+          )}
+
           {/* Payments Table with Direct Excel-Style Grid Entry & Mutabakat Tick */}
-          <div className="overflow-x-auto flex-1 max-h-[600px]">
+          <div className={`overflow-x-auto flex-1 max-h-[600px] ${mobileDataStyle === 'table' ? 'block' : 'hidden md:block'}`}>
             <table className="w-full text-left text-xs">
               <thead className="bg-[#1b2028] text-slate-400 border-b border-slate-700 sticky top-0 z-10">
                 <tr>
